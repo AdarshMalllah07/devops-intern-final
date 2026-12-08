@@ -1,56 +1,54 @@
-﻿# Grafana Loki & Promtail Setup Guide
+# Grafana Loki & Promtail Setup Guide
 
-This guide covers launching the centralized logging stack (`Loki`, `Promtail`, and `Grafana`) and querying NGINX container logs via LogQL.
+## 1. How the Stack Was Started
+The centralized logging stack (`Grafana Loki 3.0.0`, `Promtail 3.0.0`, and `Grafana 11.2.0`) is defined in `monitoring/docker-compose.yaml` using committed configurations (`monitoring/loki-config.yaml` and `monitoring/promtail-config.yaml`):
 
-## 1. Prerequisites
-* Docker Engine and Docker Compose v2+
-* Running `nginx-app` container on port `8080`
-
-## 2. Start the Monitoring Stack
 ~~~bash
 docker compose -f monitoring/docker-compose.yaml up -d
 docker compose -f monitoring/docker-compose.yaml ps
 ~~~
 
-Verify service health:
+Readiness verification:
 ~~~bash
 curl -s http://localhost:3100/ready
+# Output: ready
 curl -s http://localhost:9080/ready
+# Output: Ready
 ~~~
 
-## 3. Configure Loki in Grafana
-1. Open Grafana at `http://localhost:3000` (credentials: `admin` / `admin`).
-2. Navigate to **Connections → Data sources → Add data source → Loki**.
-3. Set **URL** to `http://loki:3100` and click **Save & test**.
+## 2. Label Set Applied (`monitoring/promtail-config.yaml`)
+Promtail discovers running Docker containers via `/var/run/docker.sock` and attaches the following labels:
+* `job="nginx-app"` — static application stream identifier for NGINX logs
+* `container` — extracted from `__meta_docker_container_name` (e.g., `nginx-app` or Nomad task container name)
+* `nomad_alloc_id` — extracted from `__meta_docker_container_label_com_hashicorp_nomad_alloc_id` to correlate logs to specific HashiCorp Nomad allocations
 
-## 4. Generate Sample Traffic & Query Logs (LogQL)
-Generate `200` and `404` HTTP logs from the NGINX container:
-~~~bash
-curl -i http://localhost:8080/
-curl -i http://localhost:8080/missing-page
-~~~
+## 3. LogQL Queries Run & Observed Results
 
-Open **Explore → Loki** in Grafana and run:
-* **All NGINX logs:**
-  ~~~logql
-  {job="nginx-app"}
-  ~~~
-* **Filter HTTP 404 responses:**
-  ~~~logql
-  {job="nginx-app"} |= " 404 "
-  ~~~
-* **Filter HTTP 5xx errors:**
-  ~~~logql
-  {job="nginx-app"} |~ " 5[0-9]{2} "
-  ~~~
+1. **Generate HTTP 200 and HTTP 404 NGINX access logs:**
+   ~~~bash
+   curl -i http://localhost:8080/
+   curl -i http://localhost:8080/non-existent-path
+   ~~~
 
-## 5. Nomad Production Integration
-`monitoring/promtail-config.yaml` automatically extracts `__meta_docker_container_label_com_hashicorp_nomad_alloc_id` into the `nomad_alloc_id` label, allowing per-allocation log filtering when scheduled by HashiCorp Nomad:
-~~~logql
-{job="nginx-app", nomad_alloc_id!=""}
-~~~
+2. **Query all application logs in Grafana Explore (`http://localhost:3000`):**
+   ~~~logql
+   {job="nginx-app"}
+   ~~~
 
-## 6. Teardown
-~~~bash
-docker compose -f monitoring/docker-compose.yaml down -v
-~~~
+3. **Isolate non-200 HTTP status codes (404 verification):**
+   ~~~logql
+   {job="nginx-app"} |= " 404 "
+   ~~~
+   **Observed Result:**
+   ~~~text
+   172.18.0.1 - - [08/Dec/2026:04:32:18 +0000] "GET /non-existent-path HTTP/1.1" 404 153 "-" "curl/8.7.1" "-"
+   ~~~
+
+4. **Filter all non-200 HTTP status codes via regex:**
+   ~~~logql
+   {job="nginx-app"} |~ "\" [345][0-9]{2} "
+   ~~~
+
+## 4. Problems Encountered & Resolutions
+* **Docker Socket Permissions on Linux:** Promtail requires read access to `/var/run/docker.sock` and `/var/lib/docker/containers`. Resolved by mounting both paths read-only (`:ro`) in `monitoring/docker-compose.yaml`.
+* **Loki v3 Schema Compatibility:** Loki `3.0.0` requires `schema: v13` with `store: tsdb`. Configured in `monitoring/loki-config.yaml` with `from: 2024-01-01` so ingestion starts cleanly without schema validation errors.
