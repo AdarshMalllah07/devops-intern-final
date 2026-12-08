@@ -1,5 +1,5 @@
 ﻿#!/usr/bin/env sh
-set -euo pipefail
+set -eu
 
 target_url="${1:-http://localhost:8080/healthz}"
 

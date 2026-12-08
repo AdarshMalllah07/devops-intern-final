@@ -1,5 +1,5 @@
 ﻿#!/usr/bin/env sh
-set -euo pipefail
+set -eu
 
 current_user="$(id -un)"
 effective_uid="$(id -u)"
