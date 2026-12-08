@@ -21,9 +21,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Run ShellCheck
-        uses: ludeeus/action-shellcheck@v2
-        with:
-          scandir: ./scripts
+        run: shellcheck scripts/*.sh
 
       - name: Run Hadolint
         uses: hadolint/hadolint-action@v3.1.0
