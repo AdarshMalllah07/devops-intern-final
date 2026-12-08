@@ -8,9 +8,9 @@ if ! command -v curl >/dev/null 2>&1; then
   exit 1
 fi
 
-http_code="$(curl -sS -o /dev/null -w "\%{http_code}" --max-time 5 "$target_url" || true)"
+http_code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 5 "$target_url" || true)"
 
-if [ "$http_code" -eq 200 ]; then
+if [ "$http_code" = "200" ]; then
   printf "OK: %s returned HTTP %s\n" "$target_url" "$http_code"
   exit 0
 else
