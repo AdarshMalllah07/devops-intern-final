@@ -1,4 +1,4 @@
-﻿name: CI Pipeline
+name: CI Pipeline
 
 on:
   push:
@@ -11,7 +11,7 @@ permissions:
   packages: write
 
 env:
-  IMAGE_NAME: ghcr.io/${{ github.repository_owner }}/devops-intern-final
+  IMAGE_NAME: ghcr.io/adarshmalllah07/devops-intern-final
 
 jobs:
   lint:
